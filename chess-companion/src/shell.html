@@ -1,0 +1,549 @@
+<title>The Chess Companion</title>
+<!-- What this page is allowed to do, stated as policy rather than as a promise:
+     scripts and styles only from inside this file, workers only from the blob
+     the engine is built from, and the one network destination it ever needs.
+     Anything else — another origin, a form post, a framed page — is refused by
+     the browser, not by my good intentions. -->
+<meta http-equiv="Content-Security-Policy" content="
+  default-src 'none';
+  script-src 'unsafe-inline' 'wasm-unsafe-eval' blob:;
+  worker-src 'self' blob:; child-src 'self' blob:;
+  connect-src https://api.chess.com https://lichess.org blob: data:;
+  img-src data: blob:; style-src 'unsafe-inline'; font-src data:;
+  manifest-src blob: 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#f8f9ff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#111418" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="description" content="A month of your Chess.com or Lichess games, analysed on your
+  own device: performance, puzzles from your own blunders, and opening help.">
+<style>
+/* ============================================================================
+   Material 3 tokens.
+
+   The colour roles are a real tonal-spot scheme generated from the app's blue
+   with material-color-utilities, so primary/secondary/surface sit at the tones
+   Material specifies rather than at hand-picked hexes. Type, shape, elevation
+   and motion follow the published token values.
+   ========================================================================== */
+:root{
+  color-scheme:light;
+  --primary:#39608F;            --on-primary:#FFFFFF;
+  --primary-container:#D3E4FF;  --on-primary-container:#1E4876;
+  --secondary:#545F70;          --on-secondary:#FFFFFF;
+  --secondary-container:#D8E3F8;--on-secondary-container:#3C4758;
+  --tertiary:#6C5677;           --on-tertiary:#FFFFFF;
+  --tertiary-container:#F5D9FF; --on-tertiary-container:#543F5E;
+  --error:#BA1A1A;              --on-error:#FFFFFF;
+  --error-container:#FFDAD6;    --on-error-container:#93000A;
+  --background:#F8F9FF;         --on-background:#191C20;
+  --surface:#F8F9FF;            --on-surface:#191C20;
+  --surface-variant:#DFE2EB;    --on-surface-variant:#43474E;
+  --surface-dim:#D8DAE0;        --surface-bright:#F8F9FF;
+  --surface-c-lowest:#FFFFFF;   --surface-c-low:#F2F3FA;
+  --surface-c:#ECEDF4;          --surface-c-high:#E7E8EE;
+  --surface-c-highest:#E1E2E8;
+  --outline:#73777F;            --outline-variant:#C3C6CF;
+  --inverse-surface:#2E3035;    --inverse-on-surface:#EFF0F7;
+  --inverse-primary:#A3C9FE;    --scrim:#000000;
+  /* Data marks keep their own validated palette: Material defines no chart
+     colours, and these pass the contrast and colour-vision checks. */
+  --win:#3F9468; --loss:#8E3A30; --draw:#73777F; --amber:#9A6B1F; --mark:#2F6FB3;
+  --sq-l:#E3E9F2; --sq-d:#7E99BC;
+
+  /* shape */
+  --r-xs:4px; --r-sm:8px; --r-md:12px; --r-lg:16px; --r-xl:28px; --r-full:9999px;
+  --gutter:16px;             /* the page margin; the chip row bleeds exactly this far */
+  --rail:0px;                /* width of the navigation rail, once there is one */
+  /* elevation */
+  --e1:0 1px 2px rgba(0,0,0,.30),0 1px 3px 1px rgba(0,0,0,.15);
+  --e2:0 1px 2px rgba(0,0,0,.30),0 2px 6px 2px rgba(0,0,0,.15);
+  --e3:0 1px 3px rgba(0,0,0,.30),0 4px 8px 3px rgba(0,0,0,.15);
+  /* motion */
+  --ease-emph:cubic-bezier(.2,0,0,1);
+  --ease-emph-dec:cubic-bezier(.05,.7,.1,1);
+  --ease-std:cubic-bezier(.2,0,0,1);
+  --d-short:200ms; --d-med:300ms; --d-long:500ms;
+  /* type */
+  --font:Roboto,"Helvetica Neue",-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;
+  --mono:"Roboto Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  color-scheme:dark;
+  --primary:#A3C9FE;            --on-primary:#00315B;
+  --primary-container:#1E4876;  --on-primary-container:#D3E4FF;
+  --secondary:#BCC7DB;          --on-secondary:#263141;
+  --secondary-container:#3C4758;--on-secondary-container:#D8E3F8;
+  --tertiary:#D8BDE3;           --on-tertiary:#3C2947;
+  --tertiary-container:#543F5E; --on-tertiary-container:#F5D9FF;
+  --error:#FFB4AB;              --on-error:#690005;
+  --error-container:#93000A;    --on-error-container:#FFDAD6;
+  --background:#111418;         --on-background:#E1E2E8;
+  --surface:#111418;            --on-surface:#E1E2E8;
+  --surface-variant:#43474E;    --on-surface-variant:#C3C6CF;
+  --surface-dim:#111418;        --surface-bright:#37393E;
+  --surface-c-lowest:#0C0E13;   --surface-c-low:#191C20;
+  --surface-c:#1D2024;          --surface-c-high:#272A2F;
+  --surface-c-highest:#32353A;
+  --outline:#8D9199;            --outline-variant:#43474E;
+  --inverse-surface:#E1E2E8;    --inverse-on-surface:#2E3035;
+  --inverse-primary:#39608F;
+  --win:#4FA87B; --loss:#B9574A; --draw:#8D9199; --amber:#A8812F; --mark:#3987E5;
+  --sq-l:#C8D2DF; --sq-d:#5E7596;
+}}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --primary:#A3C9FE;            --on-primary:#00315B;
+  --primary-container:#1E4876;  --on-primary-container:#D3E4FF;
+  --secondary:#BCC7DB;          --on-secondary:#263141;
+  --secondary-container:#3C4758;--on-secondary-container:#D8E3F8;
+  --tertiary:#D8BDE3;           --on-tertiary:#3C2947;
+  --tertiary-container:#543F5E; --on-tertiary-container:#F5D9FF;
+  --error:#FFB4AB;              --on-error:#690005;
+  --error-container:#93000A;    --on-error-container:#FFDAD6;
+  --background:#111418;         --on-background:#E1E2E8;
+  --surface:#111418;            --on-surface:#E1E2E8;
+  --surface-variant:#43474E;    --on-surface-variant:#C3C6CF;
+  --surface-dim:#111418;        --surface-bright:#37393E;
+  --surface-c-lowest:#0C0E13;   --surface-c-low:#191C20;
+  --surface-c:#1D2024;          --surface-c-high:#272A2F;
+  --surface-c-highest:#32353A;
+  --outline:#8D9199;            --outline-variant:#43474E;
+  --inverse-surface:#E1E2E8;    --inverse-on-surface:#2E3035;
+  --inverse-primary:#39608F;
+  --win:#4FA87B; --loss:#B9574A; --draw:#8D9199; --amber:#A8812F; --mark:#3987E5;
+  --sq-l:#C8D2DF; --sq-d:#5E7596;
+}
+
+/* Older names, kept so one stylesheet change does not touch every view. */
+:root,:root[data-theme="dark"]{
+  --bg:var(--background); --ink:var(--on-surface); --ink-2:var(--on-surface-variant);
+  --muted:var(--on-surface-variant); --faint:var(--outline);
+  --line:var(--outline-variant); --line-soft:var(--outline-variant);
+  --surface-2:var(--surface-c-low); --surface-3:var(--surface-c-high);
+  --accent:var(--primary); --accent-soft:var(--primary-container);
+  --radius:var(--r-md); --radius-sm:var(--r-sm); --sans:var(--font);
+}
+
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0}
+body{background:var(--background);color:var(--on-surface);font-family:var(--font);
+  font-size:.875rem;line-height:1.25rem;letter-spacing:.016em;
+  -webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%;
+  overscroll-behavior-y:contain;
+  padding-bottom:calc(80px + env(safe-area-inset-bottom))}
+button,.it.tap,.chips button,nav.tabs button{touch-action:manipulation}
+h1,h2,h3{margin:0;font-weight:500;letter-spacing:0}
+a{color:var(--primary)}
+
+/* ---------------------------------------------------------- top app bar */
+header.top{position:sticky;top:0;z-index:20;background:var(--surface);
+  padding:calc(8px + env(safe-area-inset-top)) 4px 8px 16px;height:auto;min-height:64px;
+  display:flex;align-items:center;gap:8px;
+  transition:background var(--d-short) var(--ease-std),box-shadow var(--d-short) var(--ease-std)}
+header.top.lifted{background:var(--surface-c);box-shadow:var(--e1)}
+.brand{display:flex;align-items:center;gap:10px;font-size:1.375rem;line-height:1.75rem;
+  font-weight:400;letter-spacing:0;white-space:nowrap;min-width:0}
+.brand b{font-weight:400;overflow:hidden;text-overflow:ellipsis}
+.brand .mk{width:28px;height:28px;background:var(--brand-mark) center/contain no-repeat;
+  flex:0 0 28px}
+@media (max-width:430px){.brand{font-size:1.125rem}.brand .full{display:none}}
+.spacer{flex:1}
+.chip{background:transparent;border:1px solid var(--outline-variant);border-radius:var(--r-sm);
+  height:32px;padding:0 12px;font:inherit;font-size:.875rem;line-height:1.25rem;font-weight:500;
+  color:var(--on-surface-variant);white-space:nowrap;max-width:44vw;overflow:hidden;
+  text-overflow:ellipsis;display:inline-flex;align-items:center}
+button.chip{cursor:pointer}
+.iconbtn{background:none;border:0;border-radius:var(--r-full);width:48px;height:48px;
+  display:grid;place-items:center;cursor:pointer;color:var(--on-surface-variant);
+  position:relative;flex:0 0 48px}
+.iconbtn:before{content:"";position:absolute;inset:4px;border-radius:var(--r-full);
+  background:currentColor;opacity:0;transition:opacity var(--d-short) var(--ease-std)}
+.iconbtn:hover:before{opacity:.08}
+.iconbtn:active:before{opacity:.12}
+main{padding:12px var(--gutter) 24px;max-width:900px;margin:0 auto}
+
+/* -------------------------------------------------------- navigation bar */
+nav.tabs{position:fixed;bottom:0;left:0;right:0;z-index:30;background:var(--surface-c);
+  display:grid;grid-template-columns:repeat(4,1fr);height:calc(80px + env(safe-area-inset-bottom));
+  padding-bottom:env(safe-area-inset-bottom);align-items:start}
+nav.tabs button{background:none;border:0;padding:12px 0 16px;cursor:pointer;
+  color:var(--on-surface-variant);font:inherit;font-size:.75rem;line-height:1rem;font-weight:500;
+  letter-spacing:.04em;display:grid;gap:4px;justify-items:center;height:100%;
+  align-content:start}
+nav.tabs .ind{width:64px;height:32px;border-radius:var(--r-full);display:grid;place-items:center;
+  position:relative;transition:background var(--d-med) var(--ease-emph)}
+nav.tabs .ind:before{content:"";position:absolute;inset:0;border-radius:var(--r-full);
+  background:var(--on-surface);opacity:0;transition:opacity var(--d-short) var(--ease-std)}
+nav.tabs button:active .ind:before{opacity:.12}
+nav.tabs svg{width:24px;height:24px;display:block;position:relative}
+nav.tabs button.on{color:var(--on-surface)}
+nav.tabs button.on .ind{background:var(--secondary-container)}
+nav.tabs button.on svg{color:var(--on-secondary-container)}
+nav.tabs button:disabled{opacity:.38;cursor:default}
+
+/* At 600dp Material swaps the bottom navigation bar for a side rail. That is
+   what frees the vertical space a chessboard needs in landscape, and it is why
+   a phone on its side stops being a cramped version of a phone upright. */
+@media (min-width:600px){
+  :root{--rail:80px; --gutter:24px}
+  body{padding-bottom:24px;padding-left:var(--rail)}
+  nav.tabs{top:0;bottom:0;right:auto;width:var(--rail);height:100%;
+    grid-template-columns:1fr;grid-template-rows:none;grid-auto-rows:max-content;
+    align-content:center;gap:14px;padding:0;background:var(--surface);
+    border-top:0;border-right:1px solid var(--outline-variant)}
+  nav.tabs button{padding:0;height:auto;gap:4px}
+  header.top{padding-left:var(--gutter)}
+  .splash{left:0}
+}
+/* The solve screen goes to two columns only when the words get a column worth
+   reading: a wide screen, or a short one where stacking would push the board
+   off the bottom. A tablet held upright keeps one column and a bigger board. */
+.solvewrap{display:grid;gap:16px}
+.solvewrap .col{display:grid;gap:12px;align-content:start}
+@media (min-width:840px),(min-width:600px) and (max-height:560px){
+  .solvewrap{grid-template-columns:minmax(260px,420px) minmax(300px,1fr);align-items:start}
+  .solvewrap > .card{margin-bottom:0}
+}
+
+/* ---------------------------------------------------------------- cards */
+.card{background:var(--surface-c);border:0;border-radius:var(--r-md);padding:16px;
+  margin-bottom:12px}
+.card.flat{background:transparent;padding:0;margin-bottom:12px}
+.card.elev{background:var(--surface-c-low);box-shadow:var(--e1)}
+.card .card{background:var(--surface-c-high)}
+.ctitle{font-size:1rem;line-height:1.5rem;font-weight:500;letter-spacing:.009em;
+  margin-bottom:4px;color:var(--on-surface)}
+.sub{color:var(--on-surface-variant);font-size:.875rem;line-height:1.25rem;letter-spacing:.016em}
+.sub.tight{margin:0}
+.empty{color:var(--on-surface-variant);font-size:.875rem;text-align:center;padding:28px 10px}
+.row{display:flex;align-items:center;gap:8px}
+.wrapr{display:flex;flex-wrap:wrap;gap:8px}
+
+/* --------------------------------------------------------------- inputs */
+label.fld{display:block;font-size:.75rem;line-height:1rem;font-weight:500;letter-spacing:.04em;
+  color:var(--on-surface-variant);margin:0 0 6px}
+/* Material outlined text field: the label rides up onto the outline. */
+.field{position:relative;margin-bottom:4px}
+.field input{height:56px;padding:18px 16px 0}
+.field label{position:absolute;left:12px;top:17px;padding:0 4px;pointer-events:none;
+  background:var(--surface-c);color:var(--on-surface-variant);
+  font-size:1rem;line-height:1.25rem;
+  transition:top var(--d-short) var(--ease-emph),font-size var(--d-short) var(--ease-emph),
+    color var(--d-short) var(--ease-std)}
+.field input:focus + label,
+.field input:not(:placeholder-shown) + label{top:-8px;font-size:.75rem;line-height:1rem}
+.field input:focus + label{color:var(--primary)}
+input,select{width:100%;font:inherit;font-size:1rem;line-height:1.5rem;height:56px;
+  padding:0 16px;border-radius:var(--r-xs);border:1px solid var(--outline);
+  background:transparent;color:var(--on-surface)}
+input:focus,select:focus{outline:none;border:2px solid var(--primary);padding:0 15px}
+input[type=checkbox]{width:auto;height:auto;accent-color:var(--primary)}
+
+/* -------------------------------------------------------------- buttons */
+.btn{position:relative;font:inherit;font-size:.875rem;line-height:1.25rem;font-weight:500;
+  letter-spacing:.007em;height:40px;padding:0 24px;border-radius:var(--r-full);
+  border:1px solid var(--outline);background:transparent;color:var(--primary);cursor:pointer;
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;overflow:hidden;
+  transition:background var(--d-short) var(--ease-std),box-shadow var(--d-short) var(--ease-std)}
+.btn:before{content:"";position:absolute;inset:0;background:currentColor;opacity:0;
+  transition:opacity var(--d-short) var(--ease-std)}
+.btn:hover:not(:disabled):before{opacity:.08}
+.btn:active:not(:disabled):before{opacity:.12}
+.btn:focus-visible{outline:3px solid var(--primary);outline-offset:2px}
+/* the 48dp touch target Material asks for, without a 48dp-tall button */
+.btn:after{content:"";position:absolute;left:0;right:0;top:50%;height:48px;
+  transform:translateY(-50%)}
+.btn.pri{background:var(--primary);border-color:transparent;color:var(--on-primary)}
+.btn.tonal{background:var(--secondary-container);border-color:transparent;
+  color:var(--on-secondary-container)}
+.btn.text{border-color:transparent;padding:0 12px}
+.btn:disabled{opacity:.38;cursor:not-allowed;color:var(--on-surface);border-color:transparent;
+  background:color-mix(in srgb,var(--on-surface) 12%,transparent)}
+.btn.pri:disabled,.btn.tonal:disabled{color:var(--on-surface)}
+.btn.wide{width:100%}
+.btn.sm{height:32px;padding:0 16px;font-size:.8125rem}
+
+/* --------------------------------------------------------- filter chips */
+.chips{display:flex;gap:8px;overflow-x:auto;margin:0 calc(-1 * var(--gutter)) 4px;
+  padding:2px var(--gutter) 10px;-webkit-overflow-scrolling:touch;scrollbar-width:none;
+  max-width:100vw}
+.chips::-webkit-scrollbar{display:none}
+.chips button{position:relative;flex:0 0 auto;background:transparent;
+  border:1px solid var(--outline);border-radius:var(--r-sm);height:32px;padding:0 16px;
+  font:inherit;font-size:.875rem;line-height:1.25rem;font-weight:500;letter-spacing:.007em;
+  color:var(--on-surface-variant);cursor:pointer;display:inline-flex;align-items:center;gap:8px;
+  transition:background var(--d-short) var(--ease-std),border-color var(--d-short) var(--ease-std)}
+.chips button:before{content:"";position:absolute;inset:0;border-radius:var(--r-sm);
+  background:var(--on-surface);opacity:0;transition:opacity var(--d-short) var(--ease-std)}
+.chips button:active:before{opacity:.12}
+.chips button.on{background:var(--secondary-container);border-color:transparent;
+  color:var(--on-secondary-container);padding-left:8px}
+.chips button .tick{width:18px;height:18px;display:none}
+.chips button.on .tick{display:block}
+
+/* --------------------------------------------------------------- switch */
+.switch{display:flex;align-items:center;gap:14px;cursor:pointer;min-height:48px}
+.switch input{position:absolute;opacity:0;width:0;height:0}
+.switch .track{flex:0 0 52px;width:52px;height:32px;border-radius:var(--r-full);
+  background:var(--surface-c-highest);border:2px solid var(--outline);position:relative;
+  transition:background var(--d-short) var(--ease-std),border-color var(--d-short) var(--ease-std)}
+.switch .track:after{content:"";position:absolute;top:50%;left:6px;width:16px;height:16px;
+  border-radius:var(--r-full);background:var(--outline);transform:translateY(-50%);
+  transition:transform var(--d-short) var(--ease-emph),width var(--d-short) var(--ease-emph),
+    height var(--d-short) var(--ease-emph),background var(--d-short) var(--ease-std),
+    left var(--d-short) var(--ease-emph)}
+.switch input:checked + .track{background:var(--primary);border-color:var(--primary)}
+.switch input:checked + .track:after{left:4px;width:24px;height:24px;background:var(--on-primary);
+  transform:translate(20px,-50%)}
+.switch input:focus-visible + .track{outline:3px solid var(--primary);outline-offset:2px}
+.switch .lbl{font-size:.875rem;line-height:1.25rem;color:var(--on-surface)}
+
+/* --------------------------------------------------- segmented button */
+.segmented{display:flex;height:40px;border-radius:var(--r-full);overflow:hidden;
+  border:1px solid var(--outline)}
+.segmented button{position:relative;flex:1;background:transparent;border:0;
+  border-left:1px solid var(--outline);font:inherit;font-size:.875rem;font-weight:500;
+  letter-spacing:.007em;color:var(--on-surface);cursor:pointer;display:inline-flex;
+  align-items:center;justify-content:center;gap:8px;
+  transition:background var(--d-short) var(--ease-std)}
+.segmented button:first-child{border-left:0}
+.segmented button:before{content:"";position:absolute;inset:0;background:var(--on-surface);
+  opacity:0;transition:opacity var(--d-short) var(--ease-std)}
+.segmented button:hover:before{opacity:.08}
+.segmented button:active:before{opacity:.12}
+.segmented button.on{background:var(--secondary-container);color:var(--on-secondary-container)}
+.segmented .tick{display:none}
+.segmented button.on .tick{display:block;line-height:0}
+
+/* ------------------------------------------------------------- figures */
+.tiles{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+@media(min-width:620px){.tiles{grid-template-columns:repeat(4,1fr)}}
+.tile{background:var(--surface-c-high);border-radius:var(--r-md);padding:12px 14px}
+.tile .k{font-size:.6875rem;line-height:1rem;font-weight:500;letter-spacing:.045em;
+  color:var(--on-surface-variant);text-transform:uppercase}
+.tile .v{font-size:1.75rem;line-height:2.25rem;font-weight:400;letter-spacing:0;margin-top:2px;
+  font-variant-numeric:tabular-nums;color:var(--on-surface)}
+.tile .v small{font-size:1rem;color:var(--on-surface-variant)}
+.tile .n{font-size:.75rem;line-height:1rem;color:var(--on-surface-variant);margin-top:2px}
+
+.wdl{display:flex;height:28px;gap:2px;margin:14px 0 8px}
+.wdl i{display:grid;place-items:center;height:100%;font-style:normal;color:#fff;
+  font-size:.75rem;font-weight:500;min-width:3px;border-radius:2px}
+.wdl i:first-child{border-radius:var(--r-sm) 2px 2px var(--r-sm)}
+.wdl i:last-child{border-radius:2px var(--r-sm) var(--r-sm) 2px}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:.75rem;line-height:1rem;
+  color:var(--on-surface-variant)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:10px;height:10px;border-radius:3px;display:inline-block}
+
+.barunit{font-size:.6875rem;line-height:1rem;font-weight:500;letter-spacing:.045em;
+  text-transform:uppercase;color:var(--on-surface-variant);margin:14px 0 2px}
+.bars{display:grid;gap:10px;margin-top:8px}
+.bar{display:grid;grid-template-columns:minmax(74px,34%) 1fr auto;
+  grid-template-areas:"lab track val";align-items:center;gap:10px;font-size:.8125rem}
+.bar .lab{color:var(--on-surface-variant);grid-area:lab}
+.bar .track{grid-area:track;background:var(--surface-c-highest);border-radius:var(--r-full);
+  height:8px;overflow:hidden}
+.bar .track i{display:block;height:100%;border-radius:var(--r-full);background:var(--mark)}
+.bar .val{grid-area:val;font-family:var(--mono);font-size:.75rem;
+  color:var(--on-surface-variant);font-variant-numeric:tabular-nums}
+@media (max-width:520px){
+  .bar{grid-template-columns:1fr auto;grid-template-areas:"lab lab" "track val";gap:4px 10px}
+}
+
+/* M3 linear progress: track, rounded indicator, 4dp */
+.prog{height:4px;background:var(--secondary-container);border-radius:var(--r-full);
+  overflow:hidden;margin:14px 0 8px}
+.prog i{display:block;height:100%;border-radius:var(--r-full);background:var(--primary);width:0;
+  transition:width var(--d-med) var(--ease-std)}
+
+.take{border-left:3px solid var(--outline-variant);padding:2px 0 2px 14px;margin-bottom:16px}
+.take.bad{border-color:var(--error)} .take.warn{border-color:var(--amber)}
+.take.good{border-color:var(--win)} .take.info{border-color:var(--primary)}
+.take .t{font-size:1rem;line-height:1.5rem;font-weight:500;letter-spacing:.009em;
+  margin-bottom:2px;color:var(--on-surface)}
+.take .b{font-size:.875rem;line-height:1.25rem;color:var(--on-surface-variant)}
+
+.tag{display:inline-block;background:var(--surface-c-highest);border-radius:var(--r-sm);
+  padding:4px 10px;font-size:.6875rem;line-height:1rem;font-weight:500;
+  color:var(--on-surface-variant);margin:4px 6px 0 0}
+.tag.good{background:transparent;border:1px solid var(--win);color:var(--win)}
+.tag.bad{background:transparent;border:1px solid var(--error);color:var(--error)}
+
+/* ---------------------------------------------------------------- lists */
+.list{display:grid;border-radius:var(--r-md);overflow:hidden;background:var(--surface-c-high)}
+.list .it{position:relative;background:transparent;padding:10px 16px;display:grid;
+  grid-template-columns:auto 1fr auto;gap:14px;align-items:center;min-height:56px;
+  font-size:.875rem;line-height:1.25rem;color:var(--on-surface)}
+.list .it + .it{box-shadow:inset 0 1px 0 var(--outline-variant)}
+.it .dot{width:10px;height:10px;border-radius:var(--r-full)}
+.it .meta{color:var(--on-surface-variant);font-size:.75rem;line-height:1rem}
+.it .right{text-align:right;font-family:var(--mono);font-size:.75rem;
+  color:var(--on-surface-variant);font-variant-numeric:tabular-nums}
+.it.tap{cursor:pointer}
+.it.tap:before{content:"";position:absolute;inset:0;background:var(--on-surface);opacity:0;
+  transition:opacity var(--d-short) var(--ease-std)}
+.it.tap:hover:before{opacity:.08}
+.it.tap:active:before{opacity:.12}
+.it > *{position:relative}
+
+table{border-collapse:collapse;width:100%;font-size:.8125rem}
+th{text-align:left;font-size:.6875rem;line-height:1rem;font-weight:500;letter-spacing:.045em;
+  text-transform:uppercase;color:var(--on-surface-variant);padding:8px;
+  border-bottom:1px solid var(--outline-variant)}
+td{padding:10px 8px;border-bottom:1px solid var(--outline-variant);color:var(--on-surface)}
+td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}
+.mv{font-family:var(--mono);font-size:.8125rem;color:var(--on-surface)}
+.tw{overflow-x:auto;-webkit-overflow-scrolling:touch}
+
+/* ---------------------------------------------------------------- board */
+/* The board never takes more than its share of a phone screen: capped by the
+   viewport height as well as its width, so the answer below it stays in view. */
+.board{display:grid;grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(8,1fr);
+  aspect-ratio:1/1;width:min(100%,420px,calc(100vh - 230px));margin:0 auto;
+  border-radius:var(--r-md);
+  overflow:hidden;touch-action:manipulation}
+/* Eight equal rows, whatever is standing on them: SVG pieces carry no line box
+   of their own, so a row left to size itself would collapse. */
+.board .sq{display:grid;place-items:center;position:relative;aspect-ratio:1/1;
+  line-height:1;user-select:none}
+.board .sq.l{background:var(--sq-l)} .board .sq.d{background:var(--sq-d)}
+.board .pc{width:86%;height:86%;position:relative;z-index:2;
+  stroke-linejoin:round;stroke-linecap:round}
+.board .pc.w{fill:#FCFCFA;stroke:#191C20;stroke-width:1.5}
+.board .pc.b{fill:#20242A;stroke:#E9ECF2;stroke-width:1.3}
+.board .pc .dot{fill:#191C20;stroke:none}
+.board .pc.b .dot{fill:#E9ECF2}
+.board .pc .slit{fill:none;stroke-width:1.6}
+.board .sq.lm:after{content:"";position:absolute;inset:0;background:var(--amber);opacity:.32}
+.board .sq.sel:after{content:"";position:absolute;inset:0;background:var(--primary);opacity:.34}
+.board .sq.tgt:before{content:"";position:absolute;width:26%;height:26%;border-radius:50%;
+  background:color-mix(in srgb,var(--primary) 60%,transparent);z-index:1}
+.board .sq.tgt.take:before{width:84%;height:84%;background:transparent;
+  border:3px solid color-mix(in srgb,var(--primary) 60%,transparent)}
+.boardwrap{margin:0 -4px}
+.cap{font-size:.75rem;line-height:1rem;color:var(--on-surface-variant);text-align:center;
+  margin-top:10px}
+
+.why{margin:8px 0 0;padding-left:20px;font-size:.875rem;line-height:1.35rem;
+  color:var(--on-surface-variant)}
+.why li{margin:5px 0}
+.line{font-family:var(--mono);font-size:.8125rem;line-height:2;color:var(--on-surface-variant);
+  background:var(--surface-c-high);border-radius:var(--r-sm);padding:10px 12px;margin-top:12px;
+  word-break:break-word}
+.line .mvx{padding:2px 6px;border-radius:var(--r-xs);cursor:pointer}
+.line .mvx.on{background:var(--primary);color:var(--on-primary)}
+.verdict{font-size:1.375rem;line-height:1.75rem;font-weight:400;margin-bottom:4px}
+
+/* ------------------------------------------------------- snackbar & misc */
+#status{position:fixed;left:16px;right:16px;bottom:calc(92px + env(safe-area-inset-bottom));
+  z-index:40;background:var(--inverse-surface);color:var(--inverse-on-surface);
+  border-radius:var(--r-xs);box-shadow:var(--e3);padding:14px 16px;
+  font-size:.875rem;line-height:1.25rem;max-width:560px;margin:0 auto;
+  transform:translateY(8px);opacity:0;pointer-events:none;
+  transition:opacity var(--d-short) var(--ease-std),transform var(--d-med) var(--ease-emph-dec)}
+#status.show{opacity:1;transform:none}
+/* Phone density: the same layout with less air, so a board and its explanation
+   fit on one screen. */
+/* A phone on its side has height to spare nowhere: the chrome shrinks, the
+   board is sized from what is left, and it stays put while the words scroll. */
+@media (orientation:landscape) and (max-height:560px){
+  header.top{min-height:48px;padding-top:calc(4px + env(safe-area-inset-top));padding-bottom:4px}
+  .brand{font-size:1rem} .brand .mk{width:22px;height:22px;flex:0 0 22px}
+  main{padding-top:8px}
+  .card{padding:12px}
+  .cap{margin-top:6px}
+  .solvehead{margin-bottom:6px}
+  .board{width:min(100%,420px,calc(100vh - 160px))}
+  .solvewrap > .card:first-child{position:sticky;top:56px}
+}
+@media (max-width:520px){
+  :root{--gutter:12px}
+  main{padding:10px var(--gutter) 20px}
+  .card{padding:14px;margin-bottom:10px}
+  header.top{min-height:56px;padding-top:calc(6px + env(safe-area-inset-top));padding-bottom:6px}
+  .cap{margin-top:8px}
+  .tiles{gap:6px}
+  .tile{padding:10px 12px}
+  .tile .v{font-size:1.5rem;line-height:2rem}
+  .solvehead{font-size:.75rem;line-height:1rem}
+}
+.solvehead{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.muted{color:var(--on-surface-variant)}
+.err{color:var(--error);font-size:.875rem;line-height:1.25rem}
+.hide{display:none}
+[hidden]{display:none!important}
+
+/* ---------------------------------------------------------------- dialog */
+.scrim{position:fixed;inset:0;z-index:60;background:var(--scrim);opacity:.32;
+  animation:fadeIn var(--d-short) var(--ease-std) both}
+.dialog{position:fixed;inset:0;z-index:61;display:grid;place-items:center;padding:24px}
+.dialog .box{background:var(--surface-c-high);color:var(--on-surface);border-radius:var(--r-xl);
+  padding:24px;max-width:340px;width:100%;box-shadow:var(--e3);
+  animation:dlgIn var(--d-med) var(--ease-emph-dec) both}
+.dialog h2{font-size:1.5rem;line-height:2rem;font-weight:400;margin-bottom:12px}
+.dialog p{font-size:.875rem;line-height:1.25rem;color:var(--on-surface-variant);margin:0}
+.dialog .acts{display:flex;justify-content:flex-end;gap:8px;margin-top:24px}
+@keyframes fadeIn{from{opacity:0}to{opacity:.32}}
+@keyframes dlgIn{from{opacity:0;transform:scale(.9)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.scrim,.dialog .box{animation:none}}
+
+/* Fade-through, the Material transition between peer screens. */
+@keyframes fadeThrough{from{opacity:0;transform:scale(.97)}to{opacity:1;transform:none}}
+main.swap{animation:fadeThrough 210ms var(--ease-emph-dec) both}
+
+/* ------------------------------------------------------- opening screen */
+.splash{position:fixed;inset:0;z-index:100;background:var(--background);display:grid;
+  place-items:center;transition:opacity var(--d-long) var(--ease-emph),visibility var(--d-long)}
+.splash .inner{display:grid;justify-items:center;gap:14px;padding:0 24px;text-align:center;
+  animation:spIn 800ms var(--ease-emph-dec) both}
+.splash .mkbig{width:96px;height:96px;background:var(--brand-mark) center/contain no-repeat}
+.splash .nm{font-size:1.5rem;line-height:2rem;font-weight:400;
+  animation:spIn 800ms var(--ease-emph-dec) 120ms both}
+.splash .tag{font-size:.875rem;line-height:1.25rem;color:var(--on-surface-variant);min-height:20px;
+  animation:spIn 800ms var(--ease-emph-dec) 220ms both}
+.splash .sbar{width:120px;height:4px;border-radius:var(--r-full);background:var(--secondary-container);
+  overflow:hidden;margin-top:6px;animation:spIn 800ms var(--ease-std) 300ms both}
+.splash .sbar i{display:block;width:42%;height:100%;border-radius:var(--r-full);
+  background:var(--primary);animation:spSlide 1.15s var(--ease-emph) infinite}
+@keyframes spIn{from{opacity:0;transform:translateY(12px) scale(.97)}to{opacity:1;transform:none}}
+@keyframes spSlide{0%{transform:translateX(-115%)}100%{transform:translateX(265%)}}
+body.ready .splash{opacity:0;visibility:hidden;pointer-events:none}
+header.top,main,nav.tabs{opacity:0;transform:translateY(8px);
+  transition:opacity var(--d-med) var(--ease-std) 80ms,
+             transform var(--d-long) var(--ease-emph-dec) 80ms}
+body.ready header.top,body.ready main,body.ready nav.tabs{opacity:1;transform:none}
+@media (prefers-reduced-motion:reduce){
+  .splash,.splash .inner,.splash .nm,.splash .tag,.splash .sbar,main.swap{animation:none;
+    transition:none}
+  .splash .sbar i{animation:none;width:100%}
+  header.top,main,nav.tabs{transition:none;transform:none}
+}
+</style>
+
+<div class="splash" id="splash">
+  <div class="inner">
+    <div class="mkbig"></div>
+    <div class="nm">The Chess Companion</div>
+    <div class="tag" id="splashtag">your games, read closely</div>
+    <div class="sbar"><i></i></div>
+  </div>
+</div>
+
+<header class="top" id="appbar">
+  <span class="brand"><span class="mk"></span><b><span class="full">The </span>Chess Companion</b></span>
+  <span class="spacer"></span>
+  <button class="chip" id="monthchip" hidden></button>
+  <button class="iconbtn" id="themeBtn" title="Light or dark" aria-label="Light or dark">
+    <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="12" cy="12" r="8.2" fill="none" stroke="currentColor" stroke-width="1.8"/>
+      <path d="M12 3.8a8.2 8.2 0 0 1 0 16.4z" fill="currentColor"/></svg>
+  </button>
+</header>
+<div id="status" role="status"></div>
+<main id="view"></main>
+<nav class="tabs" id="tabs"></nav>
+<input type="file" id="filePick" accept=".json,.pgn,.txt" class="hide">
