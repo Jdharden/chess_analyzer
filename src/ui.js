@@ -138,7 +138,7 @@ function board(fen, o = {}) {
     if (o.sel === name) d.classList.add('sel');
     if (o.targets && o.targets.includes(name)) {
       d.classList.add('tgt');
-      if (piece) d.classList.add('take');
+      if (piece) d.classList.add('sqcap');   // a capture: ringed, not dotted
     }
     if (piece) {
       const isW = piece === piece.toUpperCase();

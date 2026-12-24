@@ -2,7 +2,7 @@
    One version, one cache, cache-first: the app is a single file that changes
    only when a new version is published, and the only request it makes beyond
    itself go to Chess.com and Lichess, which must never be served from here. */
-const CACHE = 'chess-companion-v6937';
+const CACHE = 'chess-companion-v1012';
 const SHELL = ['./', './index.html', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png',
   './icons/maskable-192.png', './icons/maskable-512.png'];

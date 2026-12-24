@@ -135,7 +135,11 @@
   --radius:var(--r-md); --radius-sm:var(--r-sm); --sans:var(--font);
 }
 
-*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+/* The universal selector does not reach generated content, and the move
+   markers on the board are generated content: without this, the capture ring's
+   border is added outside its box and widens the square it sits in. */
+*,*::before,*::after{box-sizing:border-box}
+*{-webkit-tap-highlight-color:transparent}
 html,body{margin:0;padding:0}
 body{background:var(--background);color:var(--on-surface);font-family:var(--font);
   font-size:.875rem;line-height:1.25rem;letter-spacing:.016em;
@@ -410,16 +414,28 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}
 /* ---------------------------------------------------------------- board */
 /* The board never takes more than its share of a phone screen: capped by the
    viewport height as well as its width, so the answer below it stays in view. */
-.board{display:grid;grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(8,1fr);
+/* minmax(0,1fr), not 1fr: a plain 1fr track refuses to shrink below what is
+   inside it, so one oversized marker could push all eight columns wider than
+   the board. These tracks are purely fractional — the board sets the size of a
+   square, and nothing standing on it gets a vote. */
+.board{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));
+  grid-template-rows:repeat(8,minmax(0,1fr));
   aspect-ratio:1/1;width:min(100%,420px,calc(100vh - 230px));margin:0 auto;
   border-radius:var(--r-md);
   overflow:hidden;touch-action:manipulation}
 /* Eight equal rows, whatever is standing on them: SVG pieces carry no line box
    of their own, so a row left to size itself would collapse. */
-.board .sq{display:grid;place-items:center;position:relative;aspect-ratio:1/1;
-  line-height:1;user-select:none}
+/* The square takes its size from its row and column, never from what is
+   standing on it: without the explicit 100%, its height depends on the piece
+   while the piece's height is a percentage of the square — a circular size
+   that browsers resolve by iterating, and that lands somewhere different once
+   a move marker is added. That was the board distorting on a tap. */
+.board .sq{display:grid;place-items:center;position:relative;width:100%;height:100%;
+  min-width:0;min-height:0;overflow:hidden;line-height:1;user-select:none}
 .board .sq.l{background:var(--sq-l)} .board .sq.d{background:var(--sq-d)}
-.board .pc{width:86%;height:86%;position:relative;z-index:2;
+/* Width from the square, height from the drawing's own 1:1 box — so the piece
+   never asks the square how tall it is. */
+.board .pc{width:86%;height:auto;aspect-ratio:1/1;position:relative;z-index:2;
   stroke-linejoin:round;stroke-linecap:round}
 .board .pc.w{fill:#FCFCFA;stroke:#191C20;stroke-width:1.5}
 .board .pc.b{fill:#20242A;stroke:#E9ECF2;stroke-width:1.3}
@@ -430,7 +446,11 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}
 .board .sq.sel:after{content:"";position:absolute;inset:0;background:var(--primary);opacity:.34}
 .board .sq.tgt:before{content:"";position:absolute;width:26%;height:26%;border-radius:50%;
   background:color-mix(in srgb,var(--primary) 60%,transparent);z-index:1}
-.board .sq.tgt.take:before{width:84%;height:84%;background:transparent;
+/* "sqcap", not "take" or "cap": .take is the Insights takeaway card and .cap
+   is the caption under the board. A square that borrowed either name inherited
+   its padding and margins, which is what distorted the board on a tap. Board
+   state classes carry their own names for that reason. */
+.board .sq.tgt.sqcap:before{width:84%;height:84%;background:transparent;
   border:3px solid color-mix(in srgb,var(--primary) 60%,transparent)}
 .boardwrap{margin:0 -4px}
 .cap{font-size:.75rem;line-height:1rem;color:var(--on-surface-variant);text-align:center;
@@ -6787,7 +6807,7 @@ function board(fen, o = {}) {
     if (o.sel === name) d.classList.add('sel');
     if (o.targets && o.targets.includes(name)) {
       d.classList.add('tgt');
-      if (piece) d.classList.add('take');
+      if (piece) d.classList.add('sqcap');   // a capture: ringed, not dotted
     }
     if (piece) {
       const isW = piece === piece.toUpperCase();
